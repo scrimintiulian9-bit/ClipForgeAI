@@ -1,0 +1,57 @@
+
+name: Build ClipForge AI APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract project archive
+        shell: bash
+        run: |
+          set -e
+          ARCHIVE="$(find . -maxdepth 2 -type f -iname 'ClipForgeAI_Android_Project.zip' | head -n 1)"
+          if [ -z "$ARCHIVE" ]; then
+            echo "Upload ClipForgeAI_Android_Project.zip to the root of this GitHub repository."
+            exit 1
+          fi
+          mkdir extracted
+          unzip -q "$ARCHIVE" -d extracted
+          ANDROID_DIR="$(find extracted -type f -name settings.gradle.kts -printf '%h\n' | head -n 1)"
+          if [ -z "$ANDROID_DIR" ]; then
+            echo "Could not find Android project (settings.gradle.kts)."
+            exit 1
+          fi
+          echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle -p "$ANDROID_DIR" assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipForgeAI-debug-apk
+          path: "${{ env.ANDROID_DIR }}/app/build/outputs/apk/debug/app-debug.apk"
+          if-no-files-found: error
